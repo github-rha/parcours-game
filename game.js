@@ -1,8 +1,8 @@
 // Level map: one character is one tile.  . ground   x rock   _ hole   F finish
 const LEVELS = [
-  { speed: 320, map: '..........x.......x.......x......_.......x......_.......x.......F' },
-  { speed: 370, map: '.........x......_......x.....x......__......x......_......x.....__.......F' },
-  { speed: 430, map: '.........x......__.....x......x.....__......x......x......__.....x......__......x.......F' },
+  { speed: 320, scene: 'hills', map: '..........x.......x.......x......_.......x......_.......x.......F' },
+  { speed: 370, scene: 'forest', map: '.........x......_......x.....x......__......x......_......x.....__.......F' },
+  { speed: 430, scene: 'mountains', map: '.........x......__.....x......x.....__......x......x......__.....x......__......x.......F' },
 ];
 
 const TILE = 100;
@@ -250,6 +250,59 @@ function drawTiger(px, py, spin) {
   ctx.restore();
 }
 
+// Draws a repeating row of background shapes that scrolls slower than the ground.
+function repeat(scroll, gap, viewW, drawOne) {
+  for (let i = Math.floor(scroll / gap) - 1; i * gap - scroll < viewW + gap; i++) {
+    drawOne(i * gap - scroll, Math.abs(i * 7) % 3);
+  }
+}
+
+function triangle(cx, base, halfWidth, tall, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(cx - halfWidth, base);
+  ctx.lineTo(cx, base - tall);
+  ctx.lineTo(cx + halfWidth, base);
+  ctx.fill();
+}
+
+function fir(cx, ground, tall, color) {
+  ctx.fillStyle = '#8a6a4f';
+  ctx.fillRect(cx - 7, ground - tall * 0.2, 14, tall * 0.2);
+  for (let i = 0; i < 3; i++) {
+    triangle(cx, ground - tall * (0.15 + i * 0.22), tall * (0.28 - i * 0.06), tall * 0.4, color);
+  }
+}
+
+function mountain(cx, ground, tall, color) {
+  const half = tall * 0.8;
+  triangle(cx, ground, half, tall, color);
+  const top = ground - tall;
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.moveTo(cx, top);
+  ctx.lineTo(cx + half * 0.3, top + tall * 0.3);
+  ctx.lineTo(cx + half * 0.12, top + tall * 0.23);
+  ctx.lineTo(cx, top + tall * 0.34);
+  ctx.lineTo(cx - half * 0.12, top + tall * 0.23);
+  ctx.lineTo(cx - half * 0.3, top + tall * 0.3);
+  ctx.fill();
+}
+
+const SCENES = {
+  hills(camera, viewW, ground) {
+    repeat(camera * 0.3, 400, viewW, (cx) => oval(cx, ground + 120, 260, 260, '#b5e3a1'));
+  },
+  forest(camera, viewW, ground) {
+    repeat(camera * 0.15, 85, viewW, (cx, kind) => fir(cx, ground, 230 + kind * 30, '#a3d3ae'));
+    repeat(camera * 0.3, 150, viewW, (cx, kind) => fir(cx, ground, 170 + kind * 35, '#6fb585'));
+  },
+  mountains(camera, viewW, ground) {
+    repeat(camera * 0.1, 260, viewW, (cx, kind) => mountain(cx, ground, 250 + kind * 30, '#b3bfd6'));
+    repeat(camera * 0.25, 330, viewW, (cx, kind) => mountain(cx, ground, 160 + kind * 30, '#8f9fc0'));
+  },
+};
+
 function draw() {
   const dpr = window.devicePixelRatio || 1;
   const w = Math.round(canvas.clientWidth * dpr);
@@ -269,12 +322,7 @@ function draw() {
   ctx.fillRect(0, 0, viewW, viewH);
   emoji('☀️', viewW - 90, 130, 90);
 
-  ctx.fillStyle = '#b5e3a1';
-  for (let i = Math.floor(camera * 0.3 / 400) - 1; i * 400 - camera * 0.3 < viewW + 400; i++) {
-    ctx.beginPath();
-    ctx.arc(i * 400 - camera * 0.3, ground + 120, 260, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  SCENES[LEVELS[level].scene](camera, viewW, ground);
 
   if (raining) drawRain(viewW, ground);
 
