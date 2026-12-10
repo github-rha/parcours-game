@@ -86,11 +86,9 @@ function update(dt) {
   }
 }
 
-function emoji(char, px, py, size, { flip = false, angle = 0 } = {}) {
+function emoji(char, px, py, size) {
   ctx.save();
   ctx.translate(px, py - size / 2);
-  ctx.rotate(angle);
-  if (flip) ctx.scale(-1, 1);
   ctx.font = `${size}px "Apple Color Emoji", sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -125,6 +123,131 @@ function drawRain(viewW, ground) {
   for (let i = 0; i < 6; i++) {
     emoji('☁️', (i * span / 6 + time * 15) % span - 150, 130 + (i % 2) * 35, 150);
   }
+}
+
+const lerp = (a, b, t) => a + (b - a) * t;
+
+// Leg angles in radians: swing > 0 reaches forward, bend folds the paw back.
+function tigerPose() {
+  const phase = x / 22;
+  if (state === 'run' && height > 0) {
+    const t = Math.min(1, Math.max(0, (JUMP - vy) / (2 * JUMP))); // 0 take-off, 1 landing
+    const front = [lerp(1.25, 0.45, t), lerp(0.9, 0.05, t)];
+    const back = [lerp(-1.1, 0.5, t), lerp(0.1, 0.9, t)];
+    return { front: [front, [front[0] - 0.25, front[1]]], back: [back, [back[0] - 0.25, back[1]]], tilt: -vy / 2600, tail: lerp(0.5, -0.5, t) };
+  }
+  if (state === 'run' || state === 'crash') {
+    const p = state === 'run' ? phase : stateTime * 18;
+    const leg = (offset) => [0.1 + 0.85 * Math.sin(p + offset), 0.15 + 1.1 * Math.max(0, Math.cos(p + offset))];
+    return { front: [leg(2.6), leg(3.2)], back: [leg(0), leg(0.6)], tilt: Math.sin(p + 1) * 0.07, tail: Math.sin(p) * 0.35 };
+  }
+  const still = [[0.06, 0.1], [-0.1, 0.05]];
+  return { front: still, back: still, tilt: 0, tail: Math.sin(stateTime * 3) * 0.5 };
+}
+
+function drawLeg(hipX, [swing, bend], color) {
+  const kneeX = hipX + Math.sin(swing) * 22;
+  const kneeY = -46 + Math.cos(swing) * 22;
+  const pawX = kneeX + Math.sin(swing - bend) * 19;
+  const pawY = kneeY + Math.cos(swing - bend) * 19;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 16;
+  ctx.beginPath();
+  ctx.moveTo(hipX, -46);
+  ctx.lineTo(kneeX, kneeY);
+  ctx.stroke();
+  ctx.lineWidth = 12;
+  ctx.beginPath();
+  ctx.moveTo(kneeX, kneeY);
+  ctx.lineTo(pawX, pawY);
+  ctx.stroke();
+  oval(pawX + 3, pawY + 1, 9, 6, '#fff3dc');
+}
+
+function oval(cx, cy, rx, ry, color, angle = 0) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rx, ry, angle, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawTiger(px, py, spin) {
+  const { front, back, tilt, tail } = tigerPose();
+  const orange = '#f7931e';
+  const dark = '#3b2314';
+  ctx.save();
+  ctx.translate(px, py);
+  ctx.scale(0.8, 0.8);
+  ctx.translate(0, -48);
+  ctx.rotate(tilt + spin);
+  ctx.translate(0, 48);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  drawLeg(-34, back[1], '#cf7212');
+  drawLeg(28, front[1], '#cf7212');
+
+  const drawTail = () => {
+    ctx.beginPath();
+    ctx.moveTo(-44, -60);
+    ctx.bezierCurveTo(-66, -58, -72, -74 - tail * 22, -88, -82 - tail * 34);
+    ctx.stroke();
+  };
+  ctx.strokeStyle = orange;
+  ctx.lineWidth = 10;
+  drawTail();
+  ctx.lineCap = 'butt';
+  ctx.strokeStyle = dark;
+  ctx.setLineDash([5, 9]);
+  drawTail();
+  ctx.setLineDash([]);
+  ctx.lineCap = 'round';
+  oval(-88, -82 - tail * 34, 6, 6, dark);
+
+  // Body, with belly and stripes clipped to its outline.
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(-4, -55, 50, 22, 0, 0, Math.PI * 2);
+  ctx.fillStyle = orange;
+  ctx.fill();
+  ctx.clip();
+  oval(-2, -33, 42, 10, '#fff3dc');
+  ctx.strokeStyle = dark;
+  ctx.lineWidth = 5;
+  for (let sx = -42; sx <= 22; sx += 13) {
+    ctx.beginPath();
+    ctx.moveTo(sx, -80);
+    ctx.quadraticCurveTo(sx + 7, -64, sx, -54);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  drawLeg(-30, back[0], orange);
+  drawLeg(32, front[0], orange);
+
+  // Head
+  oval(37, -97, 8, 8, orange);
+  oval(37, -97, 4, 4, dark);
+  oval(59, -98, 8, 8, orange);
+  oval(59, -98, 4, 4, '#ffc9b0');
+  oval(50, -78, 23, 21, orange);
+  oval(61, -69, 14, 10, '#fff3dc');
+  oval(73, -74, 5, 4, dark);
+  oval(57, -82, 5, 6, '#fff');
+  oval(59, -81, 3, 4, dark);
+  ctx.strokeStyle = dark;
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.moveTo(45, -97); ctx.lineTo(46, -90);
+  ctx.moveTo(51, -98); ctx.lineTo(51, -91);
+  ctx.moveTo(29, -82); ctx.lineTo(37, -80);
+  ctx.moveTo(30, -73); ctx.lineTo(38, -73);
+  ctx.stroke();
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(66, -69, 6, 0.2, 1.9);
+  ctx.stroke();
+  ctx.restore();
 }
 
 function draw() {
@@ -175,19 +298,8 @@ function draw() {
     if (tileAt(i * TILE) === 'F') emoji('🏁', middle + 40, ground + 5, 150);
   }
 
-  let bob = 0;
-  let angle = 0;
-  if (state === 'run' && height === 0) {
-    bob = Math.abs(Math.sin(stateTime * 14)) * 8;
-    angle = Math.sin(stateTime * 14) * 0.07;
-  } else if (state === 'run') {
-    angle = -vy / 3000;
-  } else if (state === 'crash') {
-    angle = stateTime * 6;
-  } else if (state === 'win') {
-    bob = Math.abs(Math.sin(stateTime * 7)) * 60;
-  }
-  emoji('🐅', TIGER_X, ground + 12 - height - bob, 110, { flip: true, angle });
+  const hop = state === 'win' ? Math.abs(Math.sin(stateTime * 7)) * 60 : 0;
+  drawTiger(TIGER_X, ground + 4 - height - hop, state === 'crash' ? stateTime * 6 : 0);
 
   ctx.font = 'bold 44px -apple-system, sans-serif';
   ctx.textAlign = 'left';
