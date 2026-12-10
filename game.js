@@ -17,6 +17,7 @@ const ctx = canvas.getContext('2d');
 let level = 0;
 let state = 'ready'; // ready, run, crash, win
 let x, height, vy, stateTime, jumpWanted;
+let raining = false;
 
 function setState(next) {
   state = next;
@@ -98,6 +99,34 @@ function emoji(char, px, py, size, { flip = false, angle = 0 } = {}) {
   ctx.restore();
 }
 
+function viewScale(w, h) {
+  return Math.min(w / 960, h / 540);
+}
+
+function sunHit(px, py) {
+  const scale = viewScale(canvas.clientWidth, canvas.clientHeight);
+  const sunX = canvas.clientWidth / scale - 90;
+  return Math.hypot(px / scale - sunX, py / scale - 85) < 75;
+}
+
+function drawRain(viewW, ground) {
+  const time = last / 1000;
+  ctx.strokeStyle = 'rgba(45, 95, 160, 0.55)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  for (let i = 0; i < 90; i++) {
+    const px = (i * 0.7549) % 1 * viewW;
+    const py = 90 + (i * 0.5698 * ground + time * 650) % (ground - 110);
+    ctx.moveTo(px, py);
+    ctx.lineTo(px - 4, py + 20);
+  }
+  ctx.stroke();
+  const span = viewW + 300;
+  for (let i = 0; i < 6; i++) {
+    emoji('☁️', (i * span / 6 + time * 15) % span - 150, 130 + (i % 2) * 35, 150);
+  }
+}
+
 function draw() {
   const dpr = window.devicePixelRatio || 1;
   const w = Math.round(canvas.clientWidth * dpr);
@@ -106,14 +135,14 @@ function draw() {
     canvas.width = w;
     canvas.height = h;
   }
-  const scale = Math.min(w / 960, h / 540);
+  const scale = viewScale(w, h);
   const viewW = w / scale;
   const viewH = h / scale;
   const ground = viewH * 0.72;
   const camera = x - TIGER_X;
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
 
-  ctx.fillStyle = '#8fd3ff';
+  ctx.fillStyle = raining ? '#8fa3b5' : '#8fd3ff';
   ctx.fillRect(0, 0, viewW, viewH);
   emoji('☀️', viewW - 90, 130, 90);
 
@@ -123,6 +152,8 @@ function draw() {
     ctx.arc(i * 400 - camera * 0.3, ground + 120, 260, 0, Math.PI * 2);
     ctx.fill();
   }
+
+  if (raining) drawRain(viewW, ground);
 
   const first = Math.floor(camera / TILE);
   for (let i = first; i * TILE - camera < viewW; i++) {
@@ -158,12 +189,16 @@ function draw() {
   }
   emoji('🐅', TIGER_X, ground + 12 - height - bob, 110, { flip: true, angle });
 
-  // Level progress: one paw per level.
-  for (let i = 0; i < LEVELS.length; i++) {
-    ctx.globalAlpha = i <= level ? 1 : 0.25;
-    emoji('🐾', 60 + i * 55, 90, 42);
-  }
-  ctx.globalAlpha = 1;
+  ctx.font = 'bold 44px -apple-system, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 8;
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#fff';
+  ctx.fillStyle = '#d9480f';
+  const label = `Level ${level + 1} von ${LEVELS.length}`;
+  ctx.strokeText(label, 40, 70);
+  ctx.fillText(label, 40, 70);
 
   const middleY = viewH * 0.4;
   const pulse = 110 + Math.sin(stateTime * 5) * 10;
@@ -187,7 +222,8 @@ function frame(now) {
 
 canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault();
-  tap();
+  if (sunHit(e.offsetX, e.offsetY)) raining = !raining;
+  else tap();
 });
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Space' && !e.repeat) tap();
