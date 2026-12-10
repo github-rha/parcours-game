@@ -1,14 +1,16 @@
-// Level map: one character is one tile.  . ground   x rock   _ hole   F finish
+// Level map: one character is one tile.
+//   . ground   x rock   _ hole   F finish   = platform above ground   # platform above a hole
 const LEVELS = [
-  { speed: 320, scene: 'hills', map: '..........x.......x.......x......_.......x......_.......x.......F' },
-  { speed: 370, scene: 'forest', map: '.........x......_......x.....x......__......x......_......x.....__.......F' },
-  { speed: 430, scene: 'mountains', map: '.........x......__.....x......x.....__......x......x......__.....x......__......x.......F' },
+  { speed: 320, scene: 'hills', map: '..........x.......x.......====.......x......_.......x.......####.......x.......F' },
+  { speed: 370, scene: 'forest', map: '.........x......_......x.....====......__......x.......####.......x......#####.......x......__.......F' },
+  { speed: 430, scene: 'mountains', map: '.........x......__......x......####.......x......__......x......####__####.......x......__......x......====.......x.......F' },
 ];
 
 const TILE = 100;
 const TIGER_X = 200;
 const GRAVITY = 1700;
 const JUMP = 900;
+const PLATFORM = 120; // height of the platforms above the ground
 const STEP = 1 / 120;
 
 const canvas = document.getElementById('game');
@@ -16,7 +18,7 @@ const ctx = canvas.getContext('2d');
 
 let level = 0;
 let state = 'ready'; // ready, run, crash, win
-let x, height, vy, stateTime, jumpWanted;
+let x, height, vy, grounded, stateTime, jumpWanted;
 let raining = false;
 
 function setState(next) {
@@ -28,6 +30,7 @@ function startLevel() {
   x = 0;
   height = 0;
   vy = 0;
+  grounded = true;
   jumpWanted = 0;
   setState('ready');
 }
@@ -35,6 +38,9 @@ function startLevel() {
 function tileAt(pos) {
   return LEVELS[level].map[Math.floor(pos / TILE)] || '.';
 }
+
+const isHole = (tile) => tile === '_' || tile === '#';
+const isPlatform = (tile) => tile === '=' || tile === '#';
 
 function tap() {
   if (state === 'run') {
@@ -65,23 +71,30 @@ function update(dt) {
   x += LEVELS[level].speed * dt;
   jumpWanted -= dt;
 
-  if (height === 0 && jumpWanted > 0) {
+  if (grounded && jumpWanted > 0) {
     vy = JUMP;
     jumpWanted = 0;
   }
   vy -= GRAVITY * dt;
+  const before = height;
   height += vy * dt;
-  if (height <= 0 && tileAt(x) !== '_') {
+  grounded = false;
+  // Platforms only catch the tiger from above; the paws may overlap the edge a little.
+  if (before >= PLATFORM && height <= PLATFORM && (isPlatform(tileAt(x - 25)) || isPlatform(tileAt(x + 25)))) {
+    height = PLATFORM;
+    grounded = true;
+  } else if (height <= 0 && !isHole(tileAt(x))) {
     height = 0;
-    vy = 0;
+    grounded = true;
   }
+  if (grounded) vy = 0;
 
   if (height < 0) {
     setState('crash');
   } else if (hitsRock()) {
     vy = 600;
     setState('crash');
-  } else if (tileAt(x) === 'F' && height === 0) {
+  } else if (grounded && x >= LEVELS[level].map.indexOf('F') * TILE) {
     setState('win');
   }
 }
@@ -130,7 +143,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 // Leg angles in radians: swing > 0 reaches forward, bend folds the paw back.
 function tigerPose() {
   const phase = x / 22;
-  if (state === 'run' && height > 0) {
+  if (state === 'run' && !grounded) {
     const t = Math.min(1, Math.max(0, (JUMP - vy) / (2 * JUMP))); // 0 take-off, 1 landing
     const front = [lerp(1.25, 0.45, t), lerp(0.9, 0.05, t)];
     const back = [lerp(-1.1, 0.5, t), lerp(0.1, 0.9, t)];
@@ -330,7 +343,7 @@ function draw() {
   for (let i = first; i * TILE - camera < viewW; i++) {
     const left = i * TILE - camera;
     const tile = tileAt(i * TILE);
-    if (tile === '_') {
+    if (isHole(tile)) {
       ctx.fillStyle = '#274b6d';
       ctx.fillRect(left, ground, TILE + 1, viewH - ground);
       continue;
@@ -339,6 +352,13 @@ function draw() {
     ctx.fillRect(left, ground, TILE + 1, viewH - ground);
     ctx.fillStyle = '#4caf50';
     ctx.fillRect(left, ground, TILE + 1, 22);
+  }
+  for (let i = first; i * TILE - camera < viewW; i++) {
+    if (!isPlatform(tileAt(i * TILE))) continue;
+    ctx.fillStyle = '#a8703a';
+    ctx.fillRect(i * TILE - camera, ground - PLATFORM, TILE + 1, 28);
+    ctx.fillStyle = '#4caf50';
+    ctx.fillRect(i * TILE - camera, ground - PLATFORM, TILE + 1, 12);
   }
   for (let i = first; i * TILE - camera < viewW + TILE; i++) {
     const middle = (i + 0.5) * TILE - camera;
