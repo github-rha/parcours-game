@@ -1,16 +1,18 @@
 // Level map: one character is one tile.
-//   . ground   x rock   _ hole   F finish   = platform above ground   # platform above a hole
+//   . ground   x rock   _ hole   F finish
+//   = platform above ground   # platform above a hole
+//   h high platform above ground   H high platform above a hole
 const LEVELS = [
-  { speed: 320, scene: 'hills', map: '..........x.......x.......====.......x......_.......x.......####.......x.......F' },
-  { speed: 370, scene: 'forest', map: '.........x......_......x.....====......__......x.......####.......x......#####.......x......__.......F' },
-  { speed: 430, scene: 'mountains', map: '.........x......__......x......####.......x......__......x......####__####.......x......__......x......====.......x.......F' },
+  { speed: 320, scene: 'hills', map: '..........x.......x.......====hhhh........x......_.......x.......####.......x.......F' },
+  { speed: 370, scene: 'forest', map: '.........x......_......x.....====hhhhh........__......x.......####.......x......#####.......x......__.......F' },
+  { speed: 430, scene: 'mountains', map: '.........x......__......x......####HHHH........x......__......x......####__####.......x......__......x......====hhhh........x.......F' },
 ];
 
 const TILE = 100;
 const TIGER_X = 200;
 const GRAVITY = 1700;
 const JUMP = 900;
-const PLATFORM = 120; // height of the platforms above the ground
+const PLATFORMS = { '=': 120, '#': 120, h: 240, H: 240 }; // height above the ground
 const STEP = 1 / 120;
 
 const canvas = document.getElementById('game');
@@ -39,8 +41,7 @@ function tileAt(pos) {
   return LEVELS[level].map[Math.floor(pos / TILE)] || '.';
 }
 
-const isHole = (tile) => tile === '_' || tile === '#';
-const isPlatform = (tile) => tile === '=' || tile === '#';
+const isHole = (tile) => '_#H'.includes(tile);
 
 function tap() {
   if (state === 'run') {
@@ -80,8 +81,11 @@ function update(dt) {
   height += vy * dt;
   grounded = false;
   // Platforms only catch the tiger from above; the paws may overlap the edge a little.
-  if (before >= PLATFORM && height <= PLATFORM && (isPlatform(tileAt(x - 25)) || isPlatform(tileAt(x + 25)))) {
-    height = PLATFORM;
+  const platform = [tileAt(x - 25), tileAt(x + 25)]
+    .map((tile) => PLATFORMS[tile])
+    .find((top) => before >= top && height <= top);
+  if (platform) {
+    height = platform;
     grounded = true;
   } else if (height <= 0 && !isHole(tileAt(x))) {
     height = 0;
@@ -327,7 +331,8 @@ function draw() {
   const scale = viewScale(w, h);
   const viewW = w / scale;
   const viewH = h / scale;
-  const ground = viewH * 0.72;
+  const horizon = viewH * 0.72;
+  const ground = horizon + Math.max(0, height + 190 - horizon); // follow the tiger when it is high up
   const camera = x - TIGER_X;
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
 
@@ -337,7 +342,7 @@ function draw() {
 
   SCENES[LEVELS[level].scene](camera, viewW, ground);
 
-  if (raining) drawRain(viewW, ground);
+  if (raining) drawRain(viewW, horizon);
 
   const first = Math.floor(camera / TILE);
   for (let i = first; i * TILE - camera < viewW; i++) {
@@ -354,11 +359,12 @@ function draw() {
     ctx.fillRect(left, ground, TILE + 1, 22);
   }
   for (let i = first; i * TILE - camera < viewW; i++) {
-    if (!isPlatform(tileAt(i * TILE))) continue;
+    const top = PLATFORMS[tileAt(i * TILE)];
+    if (!top) continue;
     ctx.fillStyle = '#a8703a';
-    ctx.fillRect(i * TILE - camera, ground - PLATFORM, TILE + 1, 28);
+    ctx.fillRect(i * TILE - camera, ground - top, TILE + 1, 28);
     ctx.fillStyle = '#4caf50';
-    ctx.fillRect(i * TILE - camera, ground - PLATFORM, TILE + 1, 12);
+    ctx.fillRect(i * TILE - camera, ground - top, TILE + 1, 12);
   }
   for (let i = first; i * TILE - camera < viewW + TILE; i++) {
     const middle = (i + 0.5) * TILE - camera;
