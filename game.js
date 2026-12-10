@@ -7,7 +7,7 @@ const LEVELS = [
 
 const TILE = 100;
 const TIGER_X = 200;
-const GRAVITY = 2200;
+const GRAVITY = 1700;
 const JUMP = 900;
 const STEP = 1 / 120;
 
